@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>HTML5 Yarış Oyunu</title>
+    <style>
+        body {
+            background-color: #2c3e50;
+            color: white;
+            font-family: Arial, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        canvas {
+            background-color: #34495e;
+            border: 4px solid #fff;
+            display: block;
+            margin: 10px auto;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+        }
+        h1 { margin-bottom: 5px; }
+        .info { color: #bdc3c7; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <h1>HTML5 Yarış Oyunu</h1>
+    <p class="info">Sağ ve Sol yön tuşlarını kullanarak engellerden kaçın! Skor: <span id="skorTablosu">0</span></p>
+    
+    <canvas id="oyunAlani" width="400" height="500"></canvas>
+
+    <script>
+        const canvas = document.getElementById("oyunAlani");
+        const ctx = canvas.getContext("2d");
+        const skorTablosu = document.getElementById("skorTablosu");
+
+        // Yol ve Şerit Tanımlamaları
+        const yolGenisligi = 300;
+        const yolX = (canvas.width - yolGenisligi) / 2;
+        let seritOfset = 0;
+
+        // Oyuncu Arabası
+        const oyuncu = {
+            x: canvas.width / 2 - 20,
+            y: canvas.height - 100,
+            genislik: 40,
+            yukseklik: 70,
+            hiz: 5
+        };
+
+        // Rakip Arabalar / Engeller
+        let rakipler = [];
+        let rakipHizi = 4;
+        let rakipOlusturmaSuresi = 0;
+
+        // Kontroller
+        let solBasili = false;
+        let sagBasili = false;
+        let skor = 0;
+        let oyunBitti = false;
+
+        // Tuş Dinleyicileri
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowLeft") solBasili = true;
+            if (e.key === "ArrowRight") sagBasili = true;
+        });
+
+        document.addEventListener("keyup", (e) => {
+            if (e.key === "ArrowLeft") solBasili = false;
+            if (e.key === "ArrowRight") sagBasili = false;
+        });
+
+        // Yeni Rakip Araba Oluşturma
+        function rakipEkle() {
+            // Arabaların sadece yolun içindeki 3 farklı şeritte çıkmasını sağla
+            const seritler = [yolX + 20, yolX + 120, yolX + 220];
+            const rastgeleSerit = seritler[Math.floor(Math.random() * seritler.length)];
+            
+            rakipler.push({
+                x: rastgeleSerit,
+                y: -70,
+                genislik: 40,
+                yukseklik: 70
+            });
+        }
+
+        // Çarpışma Testi
+        function carpismaVarMi(obj1, obj2) {
+            return obj1.x < obj2.x + obj2.genislik &&
+                   obj1.x + obj1.genislik > obj2.x &&
+                   obj1.y < obj2.y + obj2.yukseklik &&
+                   obj1.y + obj1.yukseklik > obj2.y;
+        }
+
+        // Ana Oyun Döngüsü
+        function oyunuGuncelle() {
+            if (oyunBitti) return;
+
+            // Ekranı temizle
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Arka Planı ve Yolu Çiz
+            ctx.fillStyle = "#27ae60"; // Çimenler
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.fillStyle = "#7f8c8d"; // Gri Asfalt Yol
+            ctx.fillRect(yolX, 0, yolGenisligi, canvas.height);
+
+            // Yol Şeritlerini Çiz (Hareket hissi için kaydırıyoruz)
+            ctx.fillStyle = "#ffffff";
+            seritOfset += rakipHizi;
+            if (seritOfset > 40) seritOfset = 0;
+            
+            for (let y = -40 + seritOfset; y < canvas.height; y += 40) {
+                ctx.fillRect(yolX + 100, y, 5, 20);
+                ctx.fillRect(yolX + 200, y, 5, 20);
+            }
+
+            // 2. Oyuncu Arabasını Hareket Ettir ve Sınırla
+            if (solBasili && oyuncu.x > yolX) {
+                oyuncu.x -= oyuncu.hiz;
+            }
+            if (sagBasili && oyuncu.x < yolX + yolGenisligi - oyuncu.genislik) {
+                oyuncu.x += oyuncu.hiz;
+            }
+
+            // Oyuncu Arabasını Çiz (Kırmızı)
+            ctx.fillStyle = "#e74c3c";
+            ctx.fillRect(oyuncu.x, oyuncu.y, oyuncu.genislik, oyuncu.yukseklik);
+            // Tekerlekler ve detaylar
+            ctx.fillStyle = "#000";
+            ctx.fillRect(oyuncu.x - 5, oyuncu.y + 10, 5, 15);
+            ctx.fillRect(oyuncu.x + oyuncu.genislik, oyuncu.y + 10, 5, 15);
+            ctx.fillRect(oyuncu.x - 5, oyuncu.y + 45, 5, 15);
+            ctx.fillRect(oyuncu.x + oyuncu.genislik, oyuncu.y + 45, 5, 15);
+
+            // 3. Rakip Arabaları Yönet
+            rakipOlusturmaSuresi++;
+            if (rakipOlusturmaSuresi > 80) { // Her 80 karede bir yeni araba
+                rakipEkle();
+                rakipOlusturmaSuresi = 0;
+            }
+
+            for (let i = rakipler.length - 1; i >= 0; i--) {
+                rakipler[i].y += rakipHizi;
+
+                // Rakip Arabayı Çiz (Mavi/Gri karışımı düşman)
+                ctx.fillStyle = "#2c3e50";
+                ctx.fillRect(rakipler[i].x, rakipler[i].y, rakipler[i].genislik, rakipler[i].yukseklik);
+                
+                // Düşman tekerlekleri
+                ctx.fillStyle = "#000";
+                ctx.fillRect(rakipler[i].x - 5, rakipler[i].y + 10, 5, 15);
+                ctx.fillRect(rakipler[i].x + rakipler[i].genislik, rakipler[i].y + 10, 5, 15);
+
+                // Çarpışma kontrolü
+                if (carpismaVarMi(oyuncu, rakipler[i])) {
+                    oyunBitti = true;
+                    alert("Kaza Yaptınız! Toplam Skor: " + skor);
+                    oyunuSifirla();
+                }
+
+                // Geçilen arabalardan puan kazan ve listeden sil
+                if (rakipler[i].y > canvas.height) {
+                    rakipler.splice(i, 1);
+                    skor += 10;
+                    skorTablosu.innerText = skor;
+
+                    // Skor arttıkça oyunu kademeli olarak hızlandır
+                    if (skor % 50 === 0) {
+                        rakipHizi += 0.5;
+                    }
+                }
+            }
+
+            // Döngünün devam etmesini sağla
+            requestAnimationFrame(oyunuGuncelle);
+        }
+
+        function oyunuSifirla() {
+            rakipler = [];
+            rakipHizi = 4;
+            skor = 0;
+            skorTablosu.innerText = skor;
+            oyuncu.x = canvas.width / 2 - 20;
+            oyunBitti = false;
+            oyunuGuncelle();
+        }
+
+        // Oyunu başlat
+        oyunuGuncelle();
+    </script>
+</body>
+</html>
